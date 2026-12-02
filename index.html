@@ -1167,11 +1167,11 @@ class cyldrT extends cyldr{
             this.texcoordbuffer = this.gl.createBuffer();
             this.gl.bindBuffer(this.gl.ARRAY_BUFFER, this.texcoordbuffer);    
             this.gl.bufferData(this.gl.ARRAY_BUFFER, new Float32Array(texcoords), this.gl.STATIC_DRAW);
-    }
-        
-    settexture(cgratex){
-            this.textureid = cgratex.textureid;
-    }
+    <script src="https://is3l.isr.uc.pt/~pm/CGRA/JS/deecshader.js"></script>
+<script src="https://is3l.isr.uc.pt/~pm/CGRA/JS/deecapp.js"></script>
+<script src="https://is3l.isr.uc.pt/~pm/CGRA/JS/cgraobject.js"></script>
+<script src='https://humbletim.github.io/glm-js/code/build/glm-js.min.js'></script>
+<script src="https://is3l.isr.uc.pt/~pm/CGRA/JS/cgratexture.js"></script>
     
     drawit(viewMat, projectionMat){
         this.shaderprog.startUsing();
