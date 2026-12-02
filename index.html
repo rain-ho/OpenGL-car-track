@@ -140,10 +140,10 @@ class CGRAtexture {
             if (kind === 'wheels') {
                 for (const x of [32, 96]) {
                     ctx.fillStyle = base;
-                    ctx.fillRect(x - 30, 2, 60, 60);
+                    ctx.fillRect(x - 30, 66, 60, 60);
                     for (const [radius, color] of [[19, '#85909a'], [9, '#414850'], [4, '#a7afb8']]) {
                         ctx.beginPath();
-                        ctx.arc(x, 32, radius, 0, 2 * Math.PI);
+                        ctx.arc(x, 96, radius, 0, 2 * Math.PI);
                         ctx.fillStyle = color;
                         ctx.fill();
                     }
@@ -156,9 +156,9 @@ class CGRAtexture {
     upload(image) {
         const gl = this.gl;
         gl.bindTexture(gl.TEXTURE_2D, this.textureid);
-        gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
-        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image);
+        // Scene UVs measure v from the top of source images.
         gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image);
     }
 
     load(path) {
