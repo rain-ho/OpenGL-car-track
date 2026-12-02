@@ -14,12 +14,119 @@
    
 
 
-<script src="http://is3l.isr.uc.pt/~pm/CGRA/JS/deecshader.js"></script>
-<script src="http://is3l.isr.uc.pt/~pm/CGRA/JS/deecapp.js"></script>
-<script src="http://is3l.isr.uc.pt/~pm/CGRA/JS/cgraobject.js"></script>
-<script src='https://git.io/glm-js.min.js'></script>
-<script src="http://is3l.isr.uc.pt/~pm/CGRA/JS/cgratexture.js"></script>
 
+
+<script src="https://humbletim.github.io/glm-js/code/build/glm-js.min.js"></script>
+<script>
+class DEECapp {
+    constructor(canvasId) {
+        this.gl = document.getElementById(canvasId).getContext('webgl');
+        if (!this.gl) throw new Error('WebGL is unavailable');
+    }
+
+    run() {
+        this.initialize();
+        const frame = () => {
+            this.render();
+            requestAnimationFrame(frame);
+        };
+        requestAnimationFrame(frame);
+    }
+}
+
+class DEECshader {
+    constructor(gl) { this.gl = gl; }
+
+    srcShaders(vertexSource, fragmentSource) {
+        const gl = this.gl;
+        const compile = (type, source) => {
+            const shader = gl.createShader(type);
+            gl.shaderSource(shader, source);
+            gl.compileShader(shader);
+            if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+                throw new Error(gl.getShaderInfoLog(shader));
+            }
+            return shader;
+        };
+        const vertex = compile(gl.VERTEX_SHADER, vertexSource);
+        const fragment = compile(gl.FRAGMENT_SHADER, fragmentSource);
+        const program = gl.createProgram();
+        gl.attachShader(program, vertex);
+        gl.attachShader(program, fragment);
+        gl.linkProgram(program);
+        gl.deleteShader(vertex);
+        gl.deleteShader(fragment);
+        if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+            throw new Error(gl.getProgramInfoLog(program));
+        }
+        this.shaderProgram = program;
+    }
+
+    startUsing() { this.gl.useProgram(this.shaderProgram); }
+}
+
+class CGRAobject {
+    constructor(gl) {
+        this.gl = gl;
+        this.modelMat = glm.mat4(1);
+    }
+
+    setShader(shader) { this.shaderprog = shader; }
+    setModelTransformation(matrix) { this.modelMat = matrix; }
+
+    drawit(view, projection) {
+        const gl = this.gl;
+        const program = this.shaderprog.shaderProgram;
+        this.shaderprog.startUsing();
+        const active = [];
+        let count = this.numvertices;
+        const bind = (name, buffer, size) => {
+            const index = gl.getAttribLocation(program, name);
+            if (index < 0 || !buffer) return;
+            gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+            gl.vertexAttribPointer(index, size, gl.FLOAT, false, 0, 0);
+            gl.enableVertexAttribArray(index);
+            active.push(index);
+            count = Math.min(count, Math.floor(gl.getBufferParameter(gl.ARRAY_BUFFER, gl.BUFFER_SIZE) / (size * Float32Array.BYTES_PER_ELEMENT)));
+        };
+        bind('in_Position', this.vertexbuffer, 3);
+        bind('in_Color', this.colorbuffer, 3);
+        bind('VertexNormal', this.normalbuffer, 3);
+        bind('in_texcoords', this.texcoordbuffer, 2);
+        const mvp = projection['*'](view)['*'](this.modelMat);
+        gl.uniformMatrix4fv(gl.getUniformLocation(program, 'MVP'), false, mvp.array);
+        gl.uniformMatrix4fv(gl.getUniformLocation(program, 'M'), false, this.modelMat.array);
+        gl.drawArrays(gl.TRIANGLES, 0, count - count % 3);
+        for (const index of active) gl.disableVertexAttribArray(index);
+    }
+}
+
+class CGRAtexture {
+    constructor(gl) {
+        this.gl = gl;
+        this.textureid = gl.createTexture();
+        gl.bindTexture(gl.TEXTURE_2D, this.textureid);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE,
+            new Uint8Array([128, 128, 128, 255]));
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    }
+
+    load(path) {
+        const image = new Image();
+        image.onload = () => {
+            const gl = this.gl;
+            gl.bindTexture(gl.TEXTURE_2D, this.textureid);
+            gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+            gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image);
+            gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+        };
+        image.onerror = () => console.error('Unable to load texture: ' + path);
+        image.src = path;
+    }
+}
+</script>
 
 <script id="my-vertex-shader" type="x-shader/x-vertex">
     precision mediump float;
@@ -277,17 +384,7 @@ class triangleT extends triangle{
     
     drawit(viewMat, projectionMat){
         this.shaderprog.startUsing();
-        this.texcoordsLocation = this.gl.getAttribLocation(this.shaderprog.shaderProgram,
-                                                          "in_texcoords");
-       
-        this.gl.bindBuffer(this.gl.ARRAY_BUFFER,this.texcoordbuffer);
-        this.gl.vertexAttribPointer(this.texcoordsLocation, // Attribute location
-                           2, // number of elements per attribute
-                           this.gl.FLOAT,  // Type of elements
-                           false,  // 
-                           0, //2*Float32Array.BYTES_PER_ELEMENT, // size of a vertex in bytes 
-                           0); // Offset from the begining of a single vertex to this attribute
-        this.gl.enableVertexAttribArray(this.texcoordsLocation);
+        
         this.gl.bindTexture(this.gl.TEXTURE_2D, this.textureid);
         this.texturelocation =  this.gl.getUniformLocation(this.shaderprog.shaderProgram, "uSampler");
         this.gl.uniform1i(this.textureLocation, 0);
@@ -352,17 +449,7 @@ class squareT extends square{
     
     drawit(viewMat, projectionMat){
         this.shaderprog.startUsing();
-        this.texcoordsLocation = this.gl.getAttribLocation(this.shaderprog.shaderProgram,
-                                                          "in_texcoords");
-       
-        this.gl.bindBuffer(this.gl.ARRAY_BUFFER,this.texcoordbuffer);
-        this.gl.vertexAttribPointer(this.texcoordsLocation, // Attribute location
-                           2, // number of elements per attribute
-                           this.gl.FLOAT,  // Type of elements
-                           false,  // 
-                           0, //2*Float32Array.BYTES_PER_ELEMENT, // size of a vertex in bytes 
-                           0); // Offset from the begining of a single vertex to this attribute
-        this.gl.enableVertexAttribArray(this.texcoordsLocation);
+        
         this.gl.bindTexture(this.gl.TEXTURE_2D, this.textureid);
         this.texturelocation =  this.gl.getUniformLocation(this.shaderprog.shaderProgram, "uSampler");
         this.gl.uniform1i(this.textureLocation, 0);
@@ -502,16 +589,7 @@ class cube extends CGRAobject{
     }
     setlights(Normal_Matrix,CamPosition,LightPosition,LightColor,Ambient,Shininess,Strength){
         //Load Normals to Shader
-        this.VertexNormallocation = this.gl.getAttribLocation(this.shaderprog.shaderProgram,
-        "VertexNormal");
-        this.gl.bindBuffer(this.gl.ARRAY_BUFFER, this.normalbuffer);
-        this.gl.vertexAttribPointer(this.VertexNormallocation, // Attribute location
-                           3, // number of elements per attribute
-                           this.gl.FLOAT,  // Type of elements
-                           this.gl.false,  // 
-                           3*Float32Array.BYTES_PER_ELEMENT, // size of a vertex in bytes 
-                           0); // Offset from the begining of a single vertex to this attribute
-        this.gl.enableVertexAttribArray(this.VertexNormallocation);
+        
         
         //Load NormalMatrix
         this.shaderprog.startUsing();
@@ -595,17 +673,7 @@ class cubeT extends cube{
     
     drawit(viewMat, projectionMat){
         this.shaderprog.startUsing();
-        this.texcoordsLocation = this.gl.getAttribLocation(this.shaderprog.shaderProgram,
-                                                          "in_texcoords");
-       
-        this.gl.bindBuffer(this.gl.ARRAY_BUFFER,this.texcoordbuffer);
-        this.gl.vertexAttribPointer(this.texcoordsLocation, // Attribute location
-                           2, // number of elements per attribute
-                           this.gl.FLOAT,  // Type of elements
-                           false,  // 
-                           0, //2*Float32Array.BYTES_PER_ELEMENT, // size of a vertex in bytes 
-                           0); // Offset from the begining of a single vertex to this attribute
-        this.gl.enableVertexAttribArray(this.texcoordsLocation);
+        
         this.gl.bindTexture(this.gl.TEXTURE_2D, this.textureid);
         this.texturelocation =  this.gl.getUniformLocation(this.shaderprog.shaderProgram, "uSampler");
         this.gl.uniform1i(this.textureLocation, 0);
@@ -678,16 +746,7 @@ class cone extends CGRAobject{
   }
   setlights(Normal_Matrix,CamPosition,LightPosition,LightColor,Ambient,Shininess,Strength){
         //Load Normals to Shader
-        this.VertexNormallocation = this.gl.getAttribLocation(this.shaderprog.shaderProgram,
-        "VertexNormal");
-        this.gl.bindBuffer(this.gl.ARRAY_BUFFER, this.normalbuffer);
-        this.gl.vertexAttribPointer(this.VertexNormallocation, // Attribute location
-                           3, // number of elements per attribute
-                           this.gl.FLOAT,  // Type of elements
-                           this.gl.false,  // 
-                           3*Float32Array.BYTES_PER_ELEMENT, // size of a vertex in bytes 
-                           0); // Offset from the begining of a single vertex to this attribute
-        this.gl.enableVertexAttribArray(this.VertexNormallocation);
+        
         
         //Load NormalMatrix
         this.shaderprog.startUsing();
@@ -745,17 +804,7 @@ class coneT extends cone{
             
             drawit(viewMat, projectionMat){
               this.shaderprog.startUsing();
-              this.texcoordsLocation = this.gl.getAttribLocation(this.shaderprog.shaderProgram,
-                                                                "in_texcoords");
-            
-              this.gl.bindBuffer(this.gl.ARRAY_BUFFER,this.texcoordbuffer);
-              this.gl.vertexAttribPointer(this.texcoordsLocation, // Attribute location
-                                2, // number of elements per attribute
-                                this.gl.FLOAT,  // Type of elements
-                                false,  // 
-                                0, //2*Float32Array.BYTES_PER_ELEMENT, // size of a vertex in bytes 
-                                0); // Offset from the begining of a single vertex to this attribute
-              this.gl.enableVertexAttribArray(this.texcoordsLocation);
+              
               this.gl.bindTexture(this.gl.TEXTURE_2D, this.textureid);
               this.texturelocation =  this.gl.getUniformLocation(this.shaderprog.shaderProgram, "uSampler");
               this.gl.uniform1i(this.textureLocation, 0);
@@ -870,16 +919,7 @@ class sphere extends CGRAobject{
   }
   setlights(Normal_Matrix,CamPosition,LightPosition,LightColor,Ambient,Shininess,Strength){
         //Load Normals to Shader
-        this.VertexNormallocation = this.gl.getAttribLocation(this.shaderprog.shaderProgram,
-        "VertexNormal");
-        this.gl.bindBuffer(this.gl.ARRAY_BUFFER, this.normalbuffer);
-        this.gl.vertexAttribPointer(this.VertexNormallocation, // Attribute location
-                           3, // number of elements per attribute
-                           this.gl.FLOAT,  // Type of elements
-                           this.gl.false,  // 
-                           3*Float32Array.BYTES_PER_ELEMENT, // size of a vertex in bytes 
-                           0); // Offset from the begining of a single vertex to this attribute
-        this.gl.enableVertexAttribArray(this.VertexNormallocation);
+        
         
         //Load NormalMatrix
         this.shaderprog.startUsing();
@@ -986,16 +1026,7 @@ class sphereT extends sphere{
     drawit(viewMat, projectionMat,Normal_Matrix,CamPosition,LightPosition,LightColor,Ambient,Shininess,Strength){
         this.shaderprog.startUsing();
         //-------------------------------Processing Texture---------------------------------
-        this.texcoordsLocation = this.gl.getAttribLocation(this.shaderprog.shaderProgram,
-                                                          "in_texcoords");
-        this.gl.bindBuffer(this.gl.ARRAY_BUFFER,this.texcoordbuffer);
-        this.gl.vertexAttribPointer(this.texcoordsLocation, // Attribute location
-                           2, // number of elements per attribute
-                           this.gl.FLOAT,  // Type of elements
-                           false,  // 
-                           0, //2*Float32Array.BYTES_PER_ELEMENT, // size of a vertex in bytes 
-                           0); // Offset from the begining of a single vertex to this attribute
-        this.gl.enableVertexAttribArray(this.texcoordsLocation);
+        
         this.gl.bindTexture(this.gl.TEXTURE_2D, this.textureid);
 
         //Texture uniform
@@ -1096,16 +1127,7 @@ class cyldr extends CGRAobject{
   }
   setlights(Normal_Matrix,CamPosition,LightPosition,LightColor,Ambient,Shininess,Strength){
         //Load Normals to Shader
-        this.VertexNormallocation = this.gl.getAttribLocation(this.shaderprog.shaderProgram,
-        "VertexNormal");
-        this.gl.bindBuffer(this.gl.ARRAY_BUFFER, this.normalbuffer);
-        this.gl.vertexAttribPointer(this.VertexNormallocation, // Attribute location
-                           3, // number of elements per attribute
-                           this.gl.FLOAT,  // Type of elements
-                           this.gl.false,  // 
-                           3*Float32Array.BYTES_PER_ELEMENT, // size of a vertex in bytes 
-                           0); // Offset from the begining of a single vertex to this attribute
-        this.gl.enableVertexAttribArray(this.VertexNormallocation);
+        
         
         //Load NormalMatrix
         this.shaderprog.startUsing();
@@ -1167,25 +1189,15 @@ class cyldrT extends cyldr{
             this.texcoordbuffer = this.gl.createBuffer();
             this.gl.bindBuffer(this.gl.ARRAY_BUFFER, this.texcoordbuffer);    
             this.gl.bufferData(this.gl.ARRAY_BUFFER, new Float32Array(texcoords), this.gl.STATIC_DRAW);
-    <script src="https://is3l.isr.uc.pt/~pm/CGRA/JS/deecshader.js"></script>
-<script src="https://is3l.isr.uc.pt/~pm/CGRA/JS/deecapp.js"></script>
-<script src="https://is3l.isr.uc.pt/~pm/CGRA/JS/cgraobject.js"></script>
-<script src='https://humbletim.github.io/glm-js/code/build/glm-js.min.js'></script>
-<script src="https://is3l.isr.uc.pt/~pm/CGRA/JS/cgratexture.js"></script>
+    }
+        
+    settexture(cgratex){
+            this.textureid = cgratex.textureid;
+    }
     
     drawit(viewMat, projectionMat){
         this.shaderprog.startUsing();
-        this.texcoordsLocation = this.gl.getAttribLocation(this.shaderprog.shaderProgram,
-                                                          "in_texcoords");
-       
-        this.gl.bindBuffer(this.gl.ARRAY_BUFFER,this.texcoordbuffer);
-        this.gl.vertexAttribPointer(this.texcoordsLocation, // Attribute location
-                           2, // number of elements per attribute
-                           this.gl.FLOAT,  // Type of elements
-                           false,  // 
-                           0, //2*Float32Array.BYTES_PER_ELEMENT, // size of a vertex in bytes 
-                           0); // Offset from the begining of a single vertex to this attribute
-        this.gl.enableVertexAttribArray(this.texcoordsLocation);
+        
         this.gl.bindTexture(this.gl.TEXTURE_2D, this.textureid);
         this.texturelocation =  this.gl.getUniformLocation(this.shaderprog.shaderProgram, "uSampler");
         this.gl.uniform1i(this.textureLocation, 0);
@@ -1282,17 +1294,7 @@ class extrudedT extends extruded{
     
     drawit(viewMat, projectionMat){
         this.shaderprog.startUsing();
-        this.texcoordsLocation = this.gl.getAttribLocation(this.shaderprog.shaderProgram,
-                                                          "in_texcoords");
-       
-        this.gl.bindBuffer(this.gl.ARRAY_BUFFER,this.texcoordbuffer);
-        this.gl.vertexAttribPointer(this.texcoordsLocation, // Attribute location
-                           2, // number of elements per attribute
-                           this.gl.FLOAT,  // Type of elements
-                           false,  // 
-                           0, //2*Float32Array.BYTES_PER_ELEMENT, // size of a vertex in bytes 
-                           0); // Offset from the begining of a single vertex to this attribute
-        this.gl.enableVertexAttribArray(this.texcoordsLocation);
+        
         this.gl.bindTexture(this.gl.TEXTURE_2D, this.textureid);
         this.texturelocation =  this.gl.getUniformLocation(this.shaderprog.shaderProgram, "uSampler");
         this.gl.uniform1i(this.textureLocation, 0);
@@ -1390,17 +1392,7 @@ class revoT extends revolution{
     
     drawit(viewMat, projectionMat){
         this.shaderprog.startUsing();
-        this.texcoordsLocation = this.gl.getAttribLocation(this.shaderprog.shaderProgram,
-                                                          "in_texcoords");
-       
-        this.gl.bindBuffer(this.gl.ARRAY_BUFFER,this.texcoordbuffer);
-        this.gl.vertexAttribPointer(this.texcoordsLocation, // Attribute location
-                           2, // number of elements per attribute
-                           this.gl.FLOAT,  // Type of elements
-                           false,  // 
-                           0, //2*Float32Array.BYTES_PER_ELEMENT, // size of a vertex in bytes 
-                           0); // Offset from the begining of a single vertex to this attribute
-        this.gl.enableVertexAttribArray(this.texcoordsLocation);
+        
         this.gl.bindTexture(this.gl.TEXTURE_2D, this.textureid);
         this.texturelocation =  this.gl.getUniformLocation(this.shaderprog.shaderProgram, "uSampler");
         this.gl.uniform1i(this.textureLocation, 0);
@@ -2203,7 +2195,7 @@ class myapp extends DEECapp{
 
 
 
-  draw_scene(viewM){
+  draw_scene(viewM, showScreen = true){
         //---------------------------------------------------------------//
         //                              Sky                              //
         //---------------------------------------------------------------//
@@ -2278,7 +2270,7 @@ class myapp extends DEECapp{
         //                          Scenario                              //
         //----------------------------------------------------------------//
         //Draw Screen
-        this.screen.drawit(viewM,this.projectionM);
+        if (showScreen) this.screen.drawit(viewM,this.projectionM);
         //Draw Plane
         this.base_plane.setlights(glm.mat3(1.0),this.camPos,this.SunLightDir,this.SunLigthColor,[0.0,0.0,0.0],0.0,0)
         this.base_plane.drawit(viewM,this.projectionM);
@@ -2356,7 +2348,7 @@ class myapp extends DEECapp{
       this.gl.clearColor(0, 0, 0, 1);   // clear to white
       this.gl.clear(this.gl.COLOR_BUFFER_BIT | this.gl.DEPTH_BUFFER_BIT);
 
-      this.draw_scene(this.ViewMirror);
+      this.draw_scene(this.ViewMirror, false);
 
       //------------------------Draw Scene for the Viewer--------------------//
       this.gl.bindFramebuffer(this.gl.FRAMEBUFFER, null);
