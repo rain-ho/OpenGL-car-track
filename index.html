@@ -113,15 +113,57 @@ class CGRAtexture {
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     }
 
+    loadGenerated(kind) {
+        const canvas = document.createElement('canvas');
+        canvas.width = canvas.height = 128;
+        const ctx = canvas.getContext('2d');
+        const palettes = {
+            foliage: ['#17472a', '#2d7042'],
+            bark: ['#482a1d', '#81533a'],
+            wheels: ['#23252a', '#393b41']
+        };
+        if (kind === 'daySky') {
+            const sky = ctx.createLinearGradient(0, 0, 0, 128);
+            sky.addColorStop(0, '#2575ca');
+            sky.addColorStop(0.55, '#a7d6f4');
+            sky.addColorStop(1, '#e3eff7');
+            ctx.fillStyle = sky;
+            ctx.fillRect(0, 0, 128, 128);
+        } else {
+            const [base, detail] = palettes[kind];
+            ctx.fillStyle = base;
+            ctx.fillRect(0, 0, 128, 128);
+            ctx.fillStyle = detail;
+            for (let x = 0; x < 128; x += 8) {
+                ctx.fillRect(x, 0, 2, 128);
+            }
+            if (kind === 'wheels') {
+                for (const x of [32, 96]) {
+                    ctx.fillStyle = base;
+                    ctx.fillRect(x - 30, 2, 60, 60);
+                    for (const [radius, color] of [[19, '#85909a'], [9, '#414850'], [4, '#a7afb8']]) {
+                        ctx.beginPath();
+                        ctx.arc(x, 32, radius, 0, 2 * Math.PI);
+                        ctx.fillStyle = color;
+                        ctx.fill();
+                    }
+                }
+            }
+        }
+        this.upload(canvas);
+    }
+
+    upload(image) {
+        const gl = this.gl;
+        gl.bindTexture(gl.TEXTURE_2D, this.textureid);
+        gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image);
+        gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+    }
+
     load(path) {
         const image = new Image();
-        image.onload = () => {
-            const gl = this.gl;
-            gl.bindTexture(gl.TEXTURE_2D, this.textureid);
-            gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
-            gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image);
-            gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
-        };
+        image.onload = () => this.upload(image);
         image.onerror = () => console.error('Unable to load texture: ' + path);
         image.src = path;
     }
@@ -1413,8 +1455,8 @@ class tree extends CGRAobject {
       var cupText = new CGRAtexture(glcontext);
       var trunkText = new CGRAtexture(glcontext);
       var starText = new CGRAtexture(glcontext)
-      cupText.load("tree_cup.png");
-      trunkText.load("trunk.png");
+      cupText.loadGenerated('foliage');
+      trunkText.loadGenerated('bark');
       starText.load("gold.jpg");
 
       //Trunk scale and Position
@@ -1591,7 +1633,7 @@ class car extends CGRAobject {
         texture.load("car_red.png");
       }
       var wheeltext=new CGRAtexture(glcontext);//red
-      wheeltext.load("wheels.png");
+      wheeltext.loadGenerated('wheels');
       //------------------Car chassis is made of cubes-----------------------
       this.center_scale=glm.mat4(1.0);
       this.center_scale[0][0]=1.0;//x
@@ -1957,7 +1999,7 @@ class myapp extends DEECapp{
       p_scale[2][2]=30.5;//z
       this.day_sky = new CGRAtexture(this.gl);
       this.night_sky = new CGRAtexture(this.gl);
-      this.day_sky.load("skyday.jpg");
+      this.day_sky.loadGenerated('daySky');
       this.night_sky.load("night-sky.jpg");
       this.sky = new sphereT(this.gl,20,20);
       this.sky.settexture(this.day_sky);
